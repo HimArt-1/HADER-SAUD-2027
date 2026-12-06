@@ -219,11 +219,16 @@ describe('kiosk offline performance and durability', () => {
 
   it('reports a storage failure instead of acknowledging an unpersisted queue', async () => {
     const storage = new LocalKioskStorage();
-    // Spy on the live localStorage object, not Storage.prototype: the test setup installs a
-    // memory-backed shim that does not inherit from Storage.prototype, so a prototype spy
-    // never intercepts the write and the quota failure would go unnoticed.
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    // jsdom's Storage proxy ignores instance method replacement; the fallback memory
+    // storage owns its methods. Intercept the actual method owner in either environment.
+    const methodOwner = Object.hasOwn(localStorage, 'setItem')
+      ? localStorage
+      : Object.getPrototypeOf(localStorage);
+    const write = vi.spyOn(methodOwner, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
     await expect(storage.saveQueue([{ id: 'scan' } as any])).rejects.toThrow();
+    expect(write).toHaveBeenCalled();
     vi.restoreAllMocks();
     expect(await storage.loadQueue()).toEqual([]);
   });
