@@ -61,12 +61,12 @@ function createMockResponse(): {
       return this;
     },
     write(chunk: any) {
-      body += chunk?.toString?.() || '';
+      body += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
       return true;
     },
     end(chunk?: any) {
       if (chunk) {
-        body += chunk?.toString?.() || '';
+        body += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
       }
       return this;
     },
@@ -93,6 +93,7 @@ describe('WhatsApp Proxy RBAC & Security Handler (api/whatsapp.ts)', () => {
   afterEach(() => {
     process.env = originalEnv;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('rejects unauthenticated request with 401 when no token is provided in production', async () => {
@@ -181,6 +182,38 @@ describe('WhatsApp Proxy RBAC & Security Handler (api/whatsapp.ts)', () => {
     expect(json.state).toBe('ready');
     expect(forwardedUpstreamUrl).toBe('http://127.0.0.1:5001/api/status');
     expect(forwardedHeaders['X-API-Key']).toBe('test-secret-key');
+  });
+
+  it('forwards streamed SSE events without changing their bytes', async () => {
+    process.env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.VITE_SUPABASE_ANON_KEY = 'anon-key';
+    process.env.WHATSAPP_SERVER_URL = 'http://127.0.0.1:5001';
+    const frames = ['event: status\ndata: {"state":"ready"}\n\n', ': heartbeat\n\n'];
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/rest/v1/rpc/list_hader_surveys')) {
+        return new Response('[]', { status: 200 });
+      }
+      expect(url).toBe('http://127.0.0.1:5001/api/events');
+      return new Response(new ReadableStream({
+        start(controller) {
+          for (const frame of frames) controller.enqueue(new TextEncoder().encode(frame));
+          controller.close();
+        },
+      }), { headers: { 'Content-Type': 'text/event-stream' } });
+    });
+    vi.stubGlobal('fetch', mockFetch);
+    const req = createMockRequest({
+      url: '/api/whatsapp/events',
+      headers: { host: 'hader.edu.sa', 'x-hader-auth-token': 'test-admin-session' },
+    });
+    const { res, getStatusCode, getHeader, getText } = createMockResponse();
+    const end = vi.spyOn(res, 'end');
+    await handler(req, res);
+    expect(getStatusCode()).toBe(200);
+    expect(getHeader('Content-Type')).toBe('text/event-stream');
+    expect(getText()).toBe(frames.join(''));
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
   it('allows local dev loopback requests with admin_dev role', async () => {

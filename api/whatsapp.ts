@@ -210,7 +210,6 @@ const handler = async (request: IncomingMessage, response: ServerResponse): Prom
       });
 
       if (upstream.body) {
-        // @ts-ignore - ReadableStream on Node fetch
         for await (const chunk of upstream.body) {
           response.write(chunk);
         }
