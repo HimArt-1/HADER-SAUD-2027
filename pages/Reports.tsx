@@ -7,7 +7,7 @@ import { uniqueAttendanceByStudentDate } from '../modules/attendance';
 import { Student, AttendanceRecord, SchoolClass, DismissalRecord, User, SystemSettings } from '../types';
 import { accessPolicy } from '../modules/access';
 import { FileText, Download, Calendar, User as UserIcon, Search, Filter, Loader2, BarChart2, AlertCircle, CheckCircle2, Clock, DoorOpen, BrainCircuit } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, startOfYear, isAfter, startOfWeek, endOfWeek, subWeeks, parseISO } from 'date-fns';
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, startOfYear, isAfter, isValid, startOfWeek, endOfWeek, subWeeks, parseISO } from 'date-fns';
 import { arSA } from 'date-fns/locale';
 import AttendanceIntelligenceReport from '../components/reports/AttendanceIntelligenceReport';
 
@@ -657,11 +657,15 @@ const Reports: React.FC<{ user: User }> = ({ user }) => {
 
                         {activeTab === 'monthly' ? (
                             <div className="flex-1 min-w-[200px]">
-                                <label className="block text-xs text-slate-400 mb-1">الشهر</label>
+                                <label htmlFor="report-month" className="block text-xs text-slate-400 mb-1">الشهر</label>
                                 <input
+                                    id="report-month"
                                     type="month"
                                     value={format(selectedMonth, 'yyyy-MM')}
-                                    onChange={(e) => setSelectedMonth(new Date(e.target.value))}
+                                    onChange={(event) => {
+                                        const month = parseISO(event.currentTarget.value);
+                                        if (isValid(month)) setSelectedMonth(month);
+                                    }}
                                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 text-white focus:border-primary-500 focus:outline-none"
                                 />
                             </div>
